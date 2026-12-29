@@ -13,6 +13,7 @@ export interface EventPublisher {
 const POLL_INTERVAL_MS = 500;
 const MAX_BACKOFF_MS = 10_000;
 const BATCH_SIZE = 100;
+const BACKLOG_REPORT_INTERVAL_MS = 60_000;
 const PURGE_INTERVAL_MS = 3_600_000;
 const RETENTION_DAYS = 7;
 
@@ -20,6 +21,7 @@ const RETENTION_DAYS = 7;
 export class OutboxRelay {
   private readonly stopping = new AbortController();
   private running: Promise<void> | undefined;
+  private lastBacklogReport = 0;
   private lastPurge = 0;
 
   constructor(
@@ -73,6 +75,7 @@ export class OutboxRelay {
     while (!this.stopping.signal.aborted) {
       let delay = POLL_INTERVAL_MS;
       try {
+        await this.reportBacklog();
         const published = await this.publishPending();
         if (published === BATCH_SIZE) delay = 0;
         await this.purgePublished();
@@ -85,6 +88,17 @@ export class OutboxRelay {
       }
       await sleep(delay, undefined, { signal: this.stopping.signal }).catch(() => undefined);
     }
+  }
+
+  /** Feeds the alarm for events that do not leave. Nothing else would show it: the API still works. */
+  private async reportBacklog(): Promise<void> {
+    if (Date.now() - this.lastBacklogReport < BACKLOG_REPORT_INTERVAL_MS) return;
+    const { rows } = await this.pool.query<{ seconds: number }>(
+      `SELECT coalesce(extract(epoch FROM now() - min(created_at)), 0)::int AS seconds
+         FROM outbox WHERE published_at IS NULL`,
+    );
+    this.logger.info({ outboxOldestSeconds: rows[0]?.seconds }, "outbox backlog");
+    this.lastBacklogReport = Date.now();
   }
 
   private async purgePublished(): Promise<void> {

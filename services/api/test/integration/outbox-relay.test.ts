@@ -12,6 +12,7 @@ import { addUser, connectToTestDatabase, emptyTables, silentLogger } from "../su
 
 class RecordingPublisher implements EventPublisher {
   readonly published: TaskEvent[] = [];
+  attempts = 0;
   available = true;
   /** Lets a test keep a batch in flight. */
   gate: Promise<void> = Promise.resolve();
@@ -21,6 +22,7 @@ class RecordingPublisher implements EventPublisher {
   }
 
   async publish(events: readonly TaskEvent[]): Promise<void> {
+    this.attempts += 1;
     await this.gate;
     if (!this.available) throw new Error("broker down");
     this.published.push(...events);
@@ -88,5 +90,32 @@ describe("OutboxRelay", () => {
     expect(await new OutboxRelay(pool, fast, silentLogger).publishPending()).toBe(0);
     resolve();
     expect(await slowBatch).toBe(1);
+  });
+
+  it("works in the background: recovers from an outage, purges old events and stops", async () => {
+    await pool.query(
+      `INSERT INTO outbox (payload, published_at)
+       VALUES ('{}', now() - interval '8 days'), ('{}', now() - interval '6 days')`,
+    );
+    const publisher = new RecordingPublisher();
+    publisher.available = false;
+    const relay = new OutboxRelay(pool, publisher, silentLogger);
+    await createTask("during the outage");
+
+    relay.start();
+    await expect.poll(() => publisher.attempts).toBeGreaterThan(0);
+    expect(publisher.published).toHaveLength(0);
+    publisher.available = true;
+    await expect.poll(() => publisher.published, { timeout: 5000 }).toHaveLength(1);
+
+    // Of the two old events, only the one past the retention is gone.
+    await expect
+      .poll(async () => (await pool.query("SELECT 1 FROM outbox")).rowCount, { timeout: 5000 })
+      .toBe(2);
+
+    await relay.stop();
+    await createTask("after the stop");
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    expect(publisher.published).toHaveLength(1);
   });
 });
