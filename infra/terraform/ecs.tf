@@ -56,12 +56,13 @@ locals {
         WORKER_TOKEN      = aws_secretsmanager_secret.generated["worker-token"].arn
         RABBITMQ_PASSWORD = aws_secretsmanager_secret.mq.arn
       }
-      health_check = "wget -q -O /dev/null http://127.0.0.1:${local.api_port}/health/ready"
+      health_check = "wget -q -O /dev/null http://127.0.0.1:${local.api_port}/health/live"
     }
 
     worker = {
-      cpu    = 256
-      memory = 512
+      # Includes the proxy that Service Connect adds to the task.
+      cpu    = 512
+      memory = 1024
       port   = local.worker_port
       environment = merge(local.libpq_tls, {
         PORT          = local.worker_port
@@ -137,10 +138,12 @@ resource "aws_ecs_task_definition" "main" {
     },
     each.value.health_check == null ? {} : {
       healthCheck = {
-        command     = ["CMD-SHELL", each.value.health_check]
-        interval    = 15
-        timeout     = 5
-        retries     = 3
+        command  = ["CMD-SHELL", each.value.health_check]
+        interval = 15
+        timeout  = 5
+        # ECS replaces the tasks that fail this check, and a new task does not bring the database
+        # back. This is long enough for RDS to fail over to the other zone.
+        retries     = 10
         startPeriod = 30
       }
     },

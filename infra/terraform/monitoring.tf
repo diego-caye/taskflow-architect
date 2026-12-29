@@ -1,46 +1,7 @@
+# Without KMS on purpose: CloudWatch cannot publish with the AWS managed key, and the messages only
+# have the name of the alarm and its numbers.
 resource "aws_sns_topic" "alarms" {
-  name              = "${local.name}-alarms"
-  kms_master_key_id = aws_kms_key.alarms.id
-}
-
-# The AWS managed key of SNS does not let CloudWatch publish, so the topic needs its own.
-resource "aws_kms_key" "alarms" {
-  description             = "Encrypts the ${local.name} alarm topic"
-  enable_key_rotation     = true
-  deletion_window_in_days = 7
-  policy                  = data.aws_iam_policy_document.alarms_key.json
-}
-
-data "aws_iam_policy_document" "alarms_key" {
-  statement {
-    sid     = "AccountAdministration"
-    actions = ["kms:*"]
-    # In a key policy the resource is always the key itself. Without this statement nobody could
-    # manage the key, not even to delete it.
-    resources = ["*"]
-
-    principals {
-      type        = "AWS"
-      identifiers = ["arn:aws:iam::${local.account_id}:root"]
-    }
-  }
-
-  statement {
-    sid       = "CloudWatchAlarms"
-    actions   = ["kms:Decrypt", "kms:GenerateDataKey*"]
-    resources = ["*"]
-
-    principals {
-      type        = "Service"
-      identifiers = ["cloudwatch.amazonaws.com"]
-    }
-
-    condition {
-      test     = "StringEquals"
-      variable = "aws:SourceAccount"
-      values   = [local.account_id]
-    }
-  }
+  name = "${local.name}-alarms"
 }
 
 resource "aws_sns_topic_subscription" "email" {

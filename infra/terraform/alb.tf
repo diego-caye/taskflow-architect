@@ -17,11 +17,12 @@ resource "aws_lb_target_group" "api" {
   deregistration_delay = 30
 
   health_check {
-    path                = "/health/ready"
-    interval            = 15
-    timeout             = 5
-    healthy_threshold   = 2
-    unhealthy_threshold = 3
+    path              = "/health/ready"
+    interval          = 15
+    timeout           = 5
+    healthy_threshold = 2
+    # Same reason as in the container checks: do not replace every task during an RDS failover.
+    unhealthy_threshold = 10
   }
 }
 
