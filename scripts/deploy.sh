@@ -54,8 +54,9 @@ die() {
 }
 
 on_error() {
-  printf 'error: command failed at line %s (exit code %s): %s\n' "$2" "$1" "$3" >&2
+  printf 'error: exit code %s at line %s: %s\n' "$1" "$2" "$3" >&2
   printf 'Fix the cause and run the script again: the completed steps are safe to repeat.\n' >&2
+  exit "$1"
 }
 trap 'on_error "$?" "$LINENO" "$BASH_COMMAND"' ERR
 
@@ -66,7 +67,8 @@ run() {
     printf ' %q' "$@"
     printf '\n'
   else
-    "$@"
+    # Reported here because the trap would only show the literal "$@".
+    "$@" || on_error "$?" "${BASH_LINENO[0]}" "$*"
   fi
 }
 

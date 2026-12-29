@@ -45,6 +45,6 @@ for database in "${DATABASES[@]}"; do
       tail --lines="+$((KEEP + 1))"
   )
   for old in "${old_dumps[@]}"; do
-    find "$old" -maxdepth 0 -type f -name "$database-*.dump" -print -delete
+    find "$old" -maxdepth 0 -type f -name "$database-*.dump" -printf 'deleted %p\n' -delete
   done
 done

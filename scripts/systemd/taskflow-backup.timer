@@ -1,0 +1,11 @@
+[Unit]
+Description=Back up the TaskFlow databases every night
+
+[Timer]
+OnCalendar=*-*-* 03:00:00
+RandomizedDelaySec=15m
+# Runs at the next boot if the server was off at that time.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

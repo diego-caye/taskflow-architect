@@ -1,0 +1,22 @@
+[Unit]
+Description=TaskFlow Architect stack
+Requires=docker.service
+Wants=network-online.target
+After=docker.service network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+User=taskflow
+WorkingDirectory=/opt/taskflow/app
+# The docker CLI needs a writable directory and this user has no home.
+StateDirectory=taskflow
+Environment=DOCKER_CONFIG=/var/lib/taskflow/docker
+ExecStart=/usr/bin/docker compose up --detach --build --wait --remove-orphans
+ExecReload=/usr/bin/docker compose up --detach --build --wait --remove-orphans
+ExecStop=/usr/bin/docker compose stop
+# The first start builds the images.
+TimeoutStartSec=1800
+
+[Install]
+WantedBy=multi-user.target
