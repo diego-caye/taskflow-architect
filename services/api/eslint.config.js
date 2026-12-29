@@ -11,6 +11,11 @@ export default defineConfig(
     languageOptions: { parserOptions: { projectService: true } },
   },
   {
+    files: ["src/http/**/*.ts"],
+    // Fastify plugins and hooks must be async even when they have nothing to await.
+    rules: { "@typescript-eslint/require-await": "off" },
+  },
+  {
     files: ["src/domain/**/*.ts"],
     rules: {
       "no-restricted-imports": [
