@@ -36,6 +36,11 @@ services:
       postgres: { condition: service_healthy }
       rabbitmq: { condition: service_healthy }
 
+  web-tests:
+    build:
+      context: services/web
+      target: test
+
   # Disposable and unreachable from the host, so they need neither passwords nor volumes.
   postgres:
     image: postgres:18.7-alpine
