@@ -149,6 +149,27 @@ services:
       retries: 10
       start_period: 10s
 
+  web:
+    <<: *service
+    build:
+      context: services/web
+      additional_contexts:
+        nginx-config: ./infra/nginx
+    image: taskflow-web
+    read_only: true
+    tmpfs: /tmp
+    depends_on:
+      api: { condition: service_healthy }
+      worker: { condition: service_healthy }
+    ports:
+      - "${HTTP_PORT:-8080}:8080"
+    networks: [edge]
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--output-document=/dev/null", "http://127.0.0.1:8080/"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
 networks:
   edge:
   backend:
