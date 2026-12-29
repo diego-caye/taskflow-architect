@@ -12,6 +12,9 @@ WorkingDirectory=/opt/taskflow/app
 # The docker CLI needs a writable directory and this user has no home.
 StateDirectory=taskflow
 Environment=DOCKER_CONFIG=/var/lib/taskflow/docker
+# The attestation that BuildKit adds by default has a date, so an image without changes would still
+# look new and its container would be restarted.
+Environment=BUILDX_NO_DEFAULT_ATTESTATIONS=1
 ExecStart=/usr/bin/docker compose up --detach --build --wait --remove-orphans
 ExecReload=/usr/bin/docker compose up --detach --build --wait --remove-orphans
 ExecStop=/usr/bin/docker compose stop

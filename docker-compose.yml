@@ -10,10 +10,6 @@ x-service: &service
 
 x-api: &api
   <<: *service
-  build:
-    context: services/api
-    additional_contexts:
-      certs: ./infra/certs
   image: taskflow-api
   read_only: true
   environment: &api-database
@@ -26,10 +22,6 @@ x-api: &api
 
 x-worker: &worker
   <<: *service
-  build:
-    context: services/worker
-    additional_contexts:
-      certs: ./infra/certs
   image: taskflow-worker
   read_only: true
   environment: &worker-database
@@ -108,6 +100,12 @@ services:
 
   api:
     <<: *api
+    # Only here, not in api-migrate: building it twice gives two images that replace each other, and
+    # every "up --build" would restart the service.
+    build:
+      context: services/api
+      additional_contexts:
+        certs: ./infra/certs
     depends_on:
       api-migrate: { condition: service_completed_successfully }
       rabbitmq: { condition: service_healthy }
@@ -142,6 +140,12 @@ services:
 
   worker:
     <<: *worker
+    # Only here, not in worker-migrate: building it twice gives two images that replace each other, and
+    # every "up --build" would restart the service.
+    build:
+      context: services/worker
+      additional_contexts:
+        certs: ./infra/certs
     depends_on:
       worker-migrate: { condition: service_completed_successfully }
       rabbitmq: { condition: service_healthy }
