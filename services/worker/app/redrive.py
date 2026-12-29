@@ -14,7 +14,9 @@ from app.consumer.rabbitmq import Topology, connect
 
 async def redrive(settings: Settings, topology: Topology) -> int:
     async with await connect(settings) as connection:
-        channel = await connection.channel(publisher_confirms=True)
+        # Without on_return_raises, publishing to a queue that does not exist would look like a
+        # success and the message would be lost.
+        channel = await connection.channel(publisher_confirms=True, on_return_raises=True)
         dead_letters = await channel.declare_queue(topology.dead_letter_queue, passive=True)
         # Only the ones there are now: a message that fails again must not loop forever.
         pending = dead_letters.declaration_result.message_count or 0

@@ -10,10 +10,11 @@ from uuid import uuid4
 import pytest
 from aio_pika import Message
 from aio_pika.abc import AbstractChannel
+from aio_pika.exceptions import PublishError
 
 from app.config import Settings, load_settings
 from app.consumer.handler import TaskEventHandler
-from app.consumer.rabbitmq import TaskEventConsumer, Topology, connect
+from app.consumer.rabbitmq import TaskEventConsumer, Topology, connect, declare_topology
 from app.domain.events import TaskEvent
 from app.persistence.projection import ProjectionUnavailableError
 from app.redrive import redrive
@@ -153,6 +154,18 @@ async def test_an_unexpected_error_is_retried_a_limited_number_of_times(
 
     assert await wait_for_dead_letter(channel, topology) == BODY
     assert projection.attempts == DELIVERY_LIMIT + 1
+
+
+async def test_redrive_keeps_the_dead_letter_when_the_main_queue_does_not_exist(
+    channel: AbstractChannel, topology: Topology, settings: Settings
+) -> None:
+    await declare_topology(channel, topology)
+    await channel.queue_delete(topology.queue)
+    await channel.default_exchange.publish(Message(BODY), routing_key=topology.dead_letter_queue)
+
+    with pytest.raises(PublishError):
+        await redrive(settings, topology)
+    assert await wait_for_dead_letter(channel, topology) == BODY
 
 
 async def test_redrive_gives_dead_letters_another_chance(

@@ -1,11 +1,13 @@
+import os
 from datetime import timedelta
 from itertools import permutations
 from uuid import uuid4
 
 import pytest
 
+from app.config import DatabaseSettings, load_settings
 from app.domain.report import TaskMetrics
-from app.persistence.projection import TaskProjection
+from app.persistence.projection import ProjectionUnavailableError, TaskProjection, create_pool
 from tests.factories import task_event
 
 USER, TASK = uuid4(), uuid4()
@@ -55,3 +57,18 @@ async def test_metrics_only_count_the_current_tasks_of_the_user(projection: Task
         pending=1, in_progress=1, completed=2, average_resolution_seconds=5400.0
     )
     assert await projection.metrics_for(uuid4()) == NOTHING
+
+
+async def test_a_database_that_does_not_answer_is_reported_as_unavailable() -> None:
+    # Nobody listens on this port. The consumer relies on this error to keep the event waiting.
+    settings = load_settings(DatabaseSettings, os.environ | {"DB_PORT": "1"})
+    pool = create_pool(settings)
+    pool.timeout = 0.3
+    await pool.open(wait=False)
+    try:
+        unreachable = TaskProjection(pool)
+        with pytest.raises(ProjectionUnavailableError):
+            await unreachable.apply(HISTORY[0])
+        assert await unreachable.is_available() is False
+    finally:
+        await pool.close()
