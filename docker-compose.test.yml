@@ -1,4 +1,5 @@
-# Runs every check in containers: docker compose -f docker-compose.test.yml run --rm --build api-tests
+# Every check runs in containers, for example:
+#   docker compose -f docker-compose.test.yml run --rm --build api-tests
 name: taskflow-test
 
 services:
@@ -8,3 +9,29 @@ services:
       target: test
       additional_contexts:
         contracts: ./contracts
+    environment:
+      DB_HOST: postgres
+      RABBITMQ_HOST: rabbitmq
+    depends_on:
+      postgres: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+
+  # Disposable and unreachable from the host, so they need neither passwords nor volumes.
+  postgres:
+    image: postgres:18.7-alpine
+    environment:
+      POSTGRES_HOST_AUTH_METHOD: trust
+    tmpfs: /var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "--host=127.0.0.1", "--username=postgres"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  rabbitmq:
+    image: rabbitmq:4.3.9-alpine
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "--quiet", "check_port_connectivity"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
