@@ -40,6 +40,37 @@ resource "aws_cloudwatch_metric_alarm" "dead_letters" {
   ok_actions         = [aws_sns_topic.alarms.arn]
 }
 
+# The opposite end: events that never leave the API. It keeps answering as if nothing happened, so
+# without this alarm the reports would just get old.
+resource "aws_cloudwatch_log_metric_filter" "outbox" {
+  name           = "${local.name}-outbox"
+  log_group_name = aws_cloudwatch_log_group.main["api"].name
+  pattern        = "{ $.outboxOldestSeconds >= 0 }"
+
+  metric_transformation {
+    namespace = "TaskFlow/${var.environment}"
+    name      = "OutboxOldestEventAge"
+    value     = "$.outboxOldestSeconds"
+    unit      = "Seconds"
+  }
+}
+
+resource "aws_cloudwatch_metric_alarm" "outbox" {
+  alarm_name          = "${local.name}-outbox"
+  alarm_description   = "There are events waiting for more than five minutes to be published."
+  namespace           = "TaskFlow/${var.environment}"
+  metric_name         = aws_cloudwatch_log_metric_filter.outbox.metric_transformation[0].name
+  statistic           = "Maximum"
+  period              = 300
+  evaluation_periods  = 1
+  comparison_operator = "GreaterThanThreshold"
+  threshold           = 300
+  # The relay writes this value every minute. If it stops, events are not being published either.
+  treat_missing_data = "breaching"
+  alarm_actions      = [aws_sns_topic.alarms.arn]
+  ok_actions         = [aws_sns_topic.alarms.arn]
+}
+
 resource "aws_cloudwatch_metric_alarm" "http_5xx" {
   # From the application, and from the load balancer when it has no healthy task to send traffic to.
   for_each = toset(["HTTPCode_Target_5XX_Count", "HTTPCode_ELB_5XX_Count"])

@@ -76,10 +76,12 @@ aws cloudfront create-invalidation --distribution-id <id> --paths /index.html
 
 ## Cada nueva versión
 
-1. Construir las imágenes y etiquetarlas con el commit. Las etiquetas son inmutables.
-2. Ejecutar las migraciones con la imagen nueva. Deben ser compatibles con la versión que sigue en marcha: primero se añade, y lo que sobra se quita en una versión posterior.
-3. `terraform apply -var image_tag=<commit>`. ECS arranca las tareas nuevas, espera a que pasen su health check y retira las anteriores. Si cambia el contrato de eventos, el worker va antes que la API.
-4. Subir la web. Primero los archivos de `assets/`, cuyo nombre incluye un hash, y al final `index.html`.
+1. Construir las imágenes y publicarlas etiquetadas con el commit. Las etiquetas son inmutables.
+2. Crear las definiciones de tarea nuevas sin tocar los servicios. ECS no permite cambiar la imagen al lanzar una tarea, así que las migraciones las necesitan:
+   `terraform apply -target=aws_ecs_task_definition.main -var image_tag=<commit>`
+3. Ejecutar las migraciones con esas definiciones, como en el paso 3 del primer despliegue. Deben ser compatibles con la versión que sigue en marcha: primero se añade, y lo que sobra se quita en una versión posterior.
+4. `terraform apply -var image_tag=<commit>`. ECS arranca las tareas nuevas, espera a que pasen su health check y retira las anteriores. El worker termina antes de que empiece la API, para que nadie publique un evento que el consumidor aún no entiende.
+5. Subir la web. Primero los archivos de `assets/`, cuyo nombre incluye un hash, y al final `index.html`.
 
 ## Rollback
 
@@ -89,7 +91,7 @@ aws cloudfront create-invalidation --distribution-id <id> --paths /index.html
 | El error se descubre después | `terraform apply -var image_tag=<commit anterior>` |
 | La web | Volver a subir la versión anterior de `index.html`. El bucket guarda versiones y los `assets/` antiguos siguen ahí. |
 | Una migración | No se revierte: se corrige con otra. Por eso deben ser compatibles hacia atrás. |
-| Datos dañados | Restaurar RDS a un momento de los últimos 7 días, en una instancia nueva |
+| Datos dañados | Restaurar RDS a un momento de los últimos 7 días, en una instancia nueva. Después, [reconstruir los datos del worker](../README.md#operación). |
 
 ## Costos
 
@@ -112,14 +114,15 @@ Amazon MQ habla el mismo protocolo que el RabbitMQ local, así que el publicador
 
 Elegiría SQS si el sistema fuera a vivir solo en AWS o si el costo fijo del broker pesara más que la portabilidad. El cambio quedaría en `services/api/src/infrastructure/messaging` y `services/worker/app/consumer`.
 
-**Por comprobar antes de producción:** el reintento diferido de las colas quorum existe desde RabbitMQ 4.3. Amazon MQ ofrece esa versión, pero su documentación no menciona la función.
+El reintento diferido de las colas quorum está [documentado en Amazon MQ](https://docs.aws.amazon.com/amazon-mq/latest/developer-guide/rabbitmq-43.html), aunque aquí solo se ha probado en local.
 
 ## Alarmas
 
 | Alarma | Significado |
 |---|---|
 | Mensajes en la DLQ | Hay eventos sin procesar. También salta si el worker deja de informar, porque significa que no está consumiendo. |
+| Eventos sin publicar | Alguno lleva más de 5 minutos en el outbox. La API sigue respondiendo, así que sin esta alarma nadie lo notaría. |
 | Errores 5xx | De la API, o del ALB si no tiene tareas sanas |
 | CPU | Más del 80 % durante 10 minutos en la API, el worker o RDS |
 
-Con RabbitMQ 4, Amazon MQ no publica métricas por cola. El worker escribe cada minuto la profundidad de la DLQ en su log y un metric filter la convierte en métrica.
+Con RabbitMQ 4, Amazon MQ no publica métricas por cola. El worker escribe cada minuto la profundidad de la DLQ en su log y un metric filter la convierte en métrica. La antigüedad del outbox funciona igual, desde el log de la API.

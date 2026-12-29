@@ -47,7 +47,7 @@ locals {
         RABBITMQ_TLS        = "true"
         RABBITMQ_USER       = "taskflow"
         WORKER_URL          = "http://worker:${local.worker_port}"
-        # CloudFront and the load balancer.
+        # The load balancer and CloudFront.
         TRUSTED_PROXY_HOPS = 2
       }
       secrets = {
@@ -196,6 +196,10 @@ resource "aws_ecs_service" "worker" {
   task_definition = aws_ecs_task_definition.main["worker"].arn
   launch_type     = "FARGATE"
   desired_count   = var.worker_desired_count
+
+  # The API depends on this service, so this makes it wait: a consumer has to understand an event
+  # before anybody publishes it.
+  wait_for_steady_state = true
 
   network_configuration {
     subnets         = aws_subnet.private[*].id
