@@ -12,8 +12,9 @@ El worker debe enterarse de los cambios en las tareas sin que la API espere por 
 Usar RabbitMQ con un exchange topic y una cola quorum propiedad del worker.
 
 - **Cada consumidor es dueño de su cola.** Para sumar otro servicio se enlaza una cola nueva al exchange, sin tocar la API.
-- **Los fallos tienen destino.** Ack manual después de persistir, reintentos acotados con backoff y una dead-letter queue.
-- **El backoff ocurre dentro del worker,** sin colas de espera con TTL. El fallo transitorio típico es que su propia base no responda, y en ese caso avanzar al siguiente mensaje no ayuda.
+- **Los fallos tienen destino.** Ack manual después de persistir. Un mensaje inválido va directo a la dead-letter queue y uno que falla por un error inesperado se reintenta un número acotado de veces antes de ir a ella.
+- **Una caída de la base del worker no envía mensajes a la DLQ.** El mensaje está bien, así que espera y se reintenta sin límite.
+- **La espera entre reintentos la aplica RabbitMQ,** con el reintento diferido de las colas quorum. Evita dormir dentro del worker y mantener colas auxiliares con TTL.
 - **Versión 4.3 y no 4.4,** porque es la más reciente que ofrece Amazon MQ y así local y AWS coinciden.
 
 ## Alternativas descartadas
@@ -31,5 +32,7 @@ Usar RabbitMQ con un exchange topic y una cola quorum propiedad del worker.
 - El mismo adaptador AMQP sirve en local y en Amazon MQ. Solo cambian la URL y el uso de TLS.
 - Es un componente más que operar y vigilar. La alarma principal es que haya mensajes en la DLQ.
 - La entrega es at-least-once, así que el consumidor debe ser idempotente ([ADR 0003](0003-transactional-outbox.md)).
-- Una caída larga de la base del worker puede agotar los reintentos y dejar mensajes en la DLQ, que después hay que reprocesar.
+- Lo que llega a la DLQ exige corregir la causa y reprocesar con `python -m app.redrive`.
+- El reintento diferido existe desde RabbitMQ 4.3. Amazon MQ ofrece esa versión, pero su documentación no menciona esta función, así que hay que comprobarla antes de producción. La alternativa es esperar dentro del worker.
+- En local hay un solo nodo, así que la cola quorum aporta sus reintentos pero no alta disponibilidad.
 - El soporte comunitario de la serie 4.3 termina el 31 de enero de 2027. Hay que subir de versión cuando Amazon MQ lo permita.

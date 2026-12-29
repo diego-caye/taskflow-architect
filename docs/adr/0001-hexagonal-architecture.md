@@ -20,7 +20,7 @@ Separar la API en cuatro capas, con dependencias que apuntan siempre hacia el do
 
 - Las dependencias se conectan a mano en un único composition root (`main.ts`), sin framework de inyección.
 - Una regla de lint impide que `domain` y `application` importen de las capas externas, para que el límite no dependa solo de la disciplina.
-- No hay un Unit of Work. Cada caso de uso modifica un solo agregado, así que basta con que `TaskRepository.save(task, event)` guarde ambos en la misma transacción.
+- No hay un Unit of Work. Cada caso de uso modifica un solo agregado, así que basta con que `TaskRepository.save(task, event)` y `delete(task, event)` apliquen el cambio y guarden su evento en la misma transacción.
 
 El worker no replica esta estructura. Tiene un solo flujo de entrada y uno de salida, y le basta con separar cálculo, persistencia y transporte.
 
