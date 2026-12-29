@@ -170,6 +170,19 @@ services:
       timeout: 3s
       retries: 10
 
+  # Only on demand: docker compose run --rm smoke
+  smoke:
+    image: node:26.15.1-alpine
+    profiles: [smoke]
+    command: ["node", "/smoke.mjs"]
+    depends_on:
+      web: { condition: service_healthy }
+    environment:
+      BASE_URL: http://web:8080
+    volumes:
+      - ./tests/e2e/smoke.mjs:/smoke.mjs:ro
+    networks: [edge]
+
 networks:
   edge:
   backend:
