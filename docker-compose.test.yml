@@ -16,6 +16,26 @@ services:
       postgres: { condition: service_healthy }
       rabbitmq: { condition: service_healthy }
 
+  worker-tests:
+    build:
+      context: services/worker
+      target: test
+      additional_contexts:
+        contracts: ./contracts
+    environment:
+      DB_HOST: postgres
+      DB_NAME: postgres
+      DB_USER: postgres
+      DB_PASSWORD: ignored-by-trust-authentication
+      RABBITMQ_HOST: rabbitmq
+      # Built-in account of the image, only valid in this disposable broker.
+      RABBITMQ_USER: guest
+      RABBITMQ_PASSWORD: guest
+      WORKER_TOKEN: not-a-secret-only-used-by-the-test-suite
+    depends_on:
+      postgres: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+
   # Disposable and unreachable from the host, so they need neither passwords nor volumes.
   postgres:
     image: postgres:18.7-alpine
