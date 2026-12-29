@@ -1,0 +1,10 @@
+# Runs every check in containers: docker compose -f docker-compose.test.yml run --rm --build api-tests
+name: taskflow-test
+
+services:
+  api-tests:
+    build:
+      context: services/api
+      target: test
+      additional_contexts:
+        contracts: ./contracts
