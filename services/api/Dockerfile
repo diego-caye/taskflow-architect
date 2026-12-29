@@ -21,7 +21,10 @@ WORKDIR /app
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY package.json ./
-COPY migrations ./migrations
+# Explicit mode: a restrictive umask in the checkout must not make the files unreadable here.
+COPY --chmod=0755 migrations ./migrations
+# Only used on AWS, to verify the identity of RDS.
+COPY --from=certs --chmod=0644 rds-global-bundle.pem /etc/ssl/certs/
 USER node
 EXPOSE 3000
 # Without npm in between, so that SIGTERM reaches the process and it can shut down cleanly.

@@ -10,7 +10,10 @@ x-service: &service
 
 x-api: &api
   <<: *service
-  build: services/api
+  build:
+    context: services/api
+    additional_contexts:
+      certs: ./infra/certs
   image: taskflow-api
   read_only: true
   environment: &api-database
@@ -23,7 +26,10 @@ x-api: &api
 
 x-worker: &worker
   <<: *service
-  build: services/worker
+  build:
+    context: services/worker
+    additional_contexts:
+      certs: ./infra/certs
   image: taskflow-worker
   read_only: true
   environment: &worker-database
@@ -47,7 +53,11 @@ services:
 
   postgres:
     <<: *service
-    build: infra/postgres
+    build:
+      context: infra/postgres
+      additional_contexts:
+        certs: ./infra/certs
+    image: taskflow-postgres
     user: "70:70"
     depends_on:
       secrets-init: { condition: service_completed_successfully }
