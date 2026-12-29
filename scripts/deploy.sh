@@ -12,13 +12,14 @@ readonly REQUIRED_COMMANDS=(docker systemctl curl rsync ufw)
 # First Compose version with additional_contexts, which the image builds use.
 readonly MIN_COMPOSE_VERSION=2.17.0
 readonly HEALTH_TIMEOUT_SECONDS=120
+readonly DEFAULT_PORT=8080
 
 SOURCE_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly SOURCE_DIR
 
 dry_run=false
 configure_firewall=true
-http_port=8080
+http_port=""
 
 usage() {
   cat <<USAGE
@@ -28,7 +29,7 @@ Installs TaskFlow in $BASE_DIR and manages it with systemd. It can be run again 
 updates the code and restarts only what changed. Data and generated secrets are kept.
 
 Options:
-  --port PORT       Port published by Nginx (default: $http_port)
+  --port PORT       Port published by Nginx (default: the current one, or $DEFAULT_PORT the first time)
   --skip-firewall   Do not change the ufw configuration
   --dry-run         Print the commands that would change the system, without running them
   --help            Show this help
@@ -99,6 +100,14 @@ parse_arguments() {
     esac
     shift
   done
+}
+
+# Without --port, an update keeps the port that the server already uses.
+resolve_port() {
+  [[ -z "$http_port" ]] || return 0
+  http_port="$(sed --quiet 's/^HTTP_PORT=//p' "$APP_DIR/.env" 2>/dev/null || true)"
+  http_port="${http_port:-$DEFAULT_PORT}"
+  is_port "$http_port" || die "HTTP_PORT is not valid in $APP_DIR/.env: $http_port"
 }
 
 check_prerequisites() {
@@ -205,6 +214,7 @@ check_health() {
 
 main() {
   parse_arguments "$@"
+  resolve_port
   check_prerequisites
   create_service_user
   install_files
