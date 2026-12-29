@@ -12,7 +12,7 @@ class ReportFormat(Protocol):
 
     media_type: str
 
-    def render(self, report: TaskReport) -> str: ...
+    def render(self, report: TaskReport) -> str | bytes: ...
 
 
 def _timestamp(value: datetime) -> str:

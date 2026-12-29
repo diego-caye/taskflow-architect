@@ -24,7 +24,7 @@ export class HttpReportGateway implements ReportGateway {
       if (!response.ok) throw new Error(`The worker answered ${response.status}`);
       return {
         contentType: response.headers.get("content-type") ?? "application/octet-stream",
-        body: await response.text(),
+        body: await response.bytes(),
       };
     } catch (error) {
       throw new ReportUnavailableError({ cause: error });

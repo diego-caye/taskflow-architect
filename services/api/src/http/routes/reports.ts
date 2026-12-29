@@ -22,7 +22,8 @@ export function reportRoutes({
               description: "The report in the requested format",
               content: {
                 "application/json": { schema: ReportResponse },
-                "text/csv": { schema: Type.String() },
+                // Documented as text, sent as bytes.
+                "text/csv": { schema: Type.Unsafe<Uint8Array>(Type.String()) },
               },
             },
             ...problemResponses,
@@ -36,7 +37,7 @@ export function reportRoutes({
           reply.header("content-disposition", `attachment; filename="task-report.${format}"`);
         }
         // The worker already rendered the document, so it is passed through without parsing it.
-        return reply.code(200).type(report.contentType).serializer(String).send(report.body);
+        return reply.code(200).type(report.contentType).send(report.body);
       },
     );
   };

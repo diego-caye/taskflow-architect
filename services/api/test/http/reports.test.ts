@@ -13,8 +13,8 @@ describe("GET /reports/tasks", () => {
       requested.push(query);
       return Promise.resolve(
         query.format === "csv"
-          ? { contentType: "text/csv; charset=utf-8", body: "total\r\n3\r\n" }
-          : { contentType: "application/json", body: '{"total":3}' },
+          ? { contentType: "text/csv; charset=utf-8", body: Buffer.from("total\r\n3\r\n") }
+          : { contentType: "application/json", body: Buffer.from('{"total":3}') },
       );
     },
   };
@@ -92,10 +92,21 @@ describe("HttpReportGateway", () => {
       response.end([request.url, authorization, correlationId].join("|"));
     });
 
-    expect(await gateway.fetchTaskReport(query, "trace-42")).toEqual({
-      contentType: "text/csv",
-      body: "/internal/reports/tasks?userId=user-1&format=csv|Bearer service-token|trace-42",
-    });
+    const { contentType, body } = await gateway.fetchTaskReport(query, "trace-42");
+    expect(contentType).toBe("text/csv");
+    expect(new TextDecoder().decode(body)).toBe(
+      "/internal/reports/tasks?userId=user-1&format=csv|Bearer service-token|trace-42",
+    );
+  });
+
+  it("keeps binary documents intact", async () => {
+    const bytes = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0xff, 0xfe, 0x00]);
+    const gateway = await gatewayTo((_request, response) => response.end(bytes));
+    const { app, signIn } = await buildTestApp({ reports: gateway });
+    const { headers } = await signIn("ana@example.com");
+
+    const response = await app.inject({ url: "/api/v1/reports/tasks?format=csv", headers });
+    expect(response.rawPayload.equals(bytes)).toBe(true);
   });
 
   it.each<[string, RequestListener]>([

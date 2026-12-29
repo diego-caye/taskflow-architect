@@ -1,4 +1,5 @@
 import { Type } from "typebox";
+import { REPORT_FORMATS } from "../application/ports.js";
 import {
   DESCRIPTION_MAX_LENGTH,
   TASK_STATUSES,
@@ -83,7 +84,7 @@ export const TaskPageResponse = Type.Object({
 });
 
 export const ReportQuery = Type.Object(
-  { format: Type.Enum(["json", "csv"], { default: "json" }) },
+  { format: Type.Enum([...REPORT_FORMATS], { default: "json" }) },
   { additionalProperties: false },
 );
 

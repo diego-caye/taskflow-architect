@@ -49,11 +49,13 @@ export interface TokenService {
   verify(token: string): Promise<{ userId: string }>;
 }
 
-export type ReportFormat = "json" | "csv";
+export const REPORT_FORMATS = ["json", "csv"] as const;
+export type ReportFormat = (typeof REPORT_FORMATS)[number];
 
 export interface ReportDocument {
   contentType: string;
-  body: string;
+  /** Bytes, because a format does not have to be text. */
+  body: Uint8Array;
 }
 
 export interface ReportGateway {
