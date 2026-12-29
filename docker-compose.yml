@@ -21,6 +21,19 @@ x-api: &api
   volumes:
     - secrets:/run/secrets:ro
 
+x-worker: &worker
+  <<: *service
+  build: services/worker
+  image: taskflow-worker
+  read_only: true
+  environment: &worker-database
+    DB_HOST: postgres
+    DB_NAME: taskflow_worker
+    DB_USER: taskflow_worker
+    DB_PASSWORD_FILE: /run/secrets/worker/worker_db_password
+  volumes:
+    - secrets:/run/secrets:ro
+
 services:
   secrets-init:
     image: alpine:3.25.1
@@ -106,6 +119,33 @@ services:
       test: ["CMD", "wget", "--quiet", "--output-document=/dev/null", "http://127.0.0.1:3000/health/ready"]
       interval: 5s
       timeout: 3s
+      retries: 10
+      start_period: 10s
+
+  worker-migrate:
+    <<: *worker
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+    depends_on:
+      postgres: { condition: service_healthy }
+    networks: [backend]
+
+  worker:
+    <<: *worker
+    depends_on:
+      worker-migrate: { condition: service_completed_successfully }
+      rabbitmq: { condition: service_healthy }
+    environment:
+      <<: *worker-database
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: taskflow
+      RABBITMQ_PASSWORD_FILE: /run/secrets/worker/rabbitmq_password
+      WORKER_TOKEN_FILE: /run/secrets/worker/worker_token
+    networks: [backend]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as r; r.urlopen('http://127.0.0.1:8000/health/ready', timeout=2)"]
+      interval: 5s
+      timeout: 5s
       retries: 10
       start_period: 10s
 
