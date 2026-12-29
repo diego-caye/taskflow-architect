@@ -9,6 +9,8 @@ import {
 
 const Timestamp = Type.String({ format: "date-time" });
 const TaskStatusSchema = Type.Enum([...TASK_STATUSES]);
+// PostgreSQL cannot store this character in a text column.
+const WITHOUT_NUL = "^[^\\u0000]*$";
 
 export const RegisterBody = Type.Object(
   {
@@ -22,7 +24,7 @@ export const RegisterBody = Type.Object(
 // Looser than registration: a login must not explain the password rules.
 export const LoginBody = Type.Object(
   {
-    email: Type.String({ minLength: 1, maxLength: 254 }),
+    email: Type.String({ minLength: 1, maxLength: 254, pattern: WITHOUT_NUL }),
     password: Type.String({ minLength: 1, maxLength: 128 }),
   },
   { additionalProperties: false },
@@ -44,9 +46,19 @@ export const TaskIdParams = Type.Object({ id: Type.String({ format: "uuid" }) })
 
 export const CreateTaskBody = Type.Object(
   {
-    title: Type.String({ minLength: 1, maxLength: TITLE_MAX_LENGTH, pattern: "\\S" }),
+    title: Type.String({
+      minLength: 1,
+      maxLength: TITLE_MAX_LENGTH,
+      // Something visible, and no NUL.
+      pattern: "^[^\\u0000]*[^\\s\\u0000][^\\u0000]*$",
+    }),
+    // A single schema instead of a union: an invalid value gives one clear error, not one per option.
     description: Type.Optional(
-      Type.Union([Type.String({ maxLength: DESCRIPTION_MAX_LENGTH }), Type.Null()]),
+      Type.Unsafe<string | null>({
+        type: ["string", "null"],
+        maxLength: DESCRIPTION_MAX_LENGTH,
+        pattern: WITHOUT_NUL,
+      }),
     ),
   },
   { additionalProperties: false },

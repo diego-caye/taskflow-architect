@@ -139,6 +139,9 @@ describe("invalid input", () => {
     ["a missing title", {}, "title"],
     ["a blank title", { title: "   " }, "title"],
     ["an unknown field", { title: "Ok", owner: "bob" }, "owner"],
+    // PostgreSQL would reject this character, and the client would get a 500.
+    ["a NUL in the title", { title: "a\u0000b" }, "title"],
+    ["a NUL in the description", { title: "Ok", description: "a\u0000b" }, "description"],
   ])("rejects %s and names the field", async (_case, payload, field) => {
     const response = await context.app.inject({
       method: "POST",

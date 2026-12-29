@@ -45,6 +45,16 @@ describe("POST /auth/register", () => {
 });
 
 describe("POST /auth/login", () => {
+  it("rejects a login email that the database could not even search", async () => {
+    const { app } = await buildTestApp();
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/v1/auth/login",
+      payload: { email: "a\u0000@example.com", password: "whatever" },
+    });
+    expect(problemOf(response)).toMatchObject({ status: 400, errors: [{ field: "email" }] });
+  });
+
   it("does not reveal whether the email exists", async () => {
     const { app, signIn } = await buildTestApp();
     await signIn(credentials.email);
