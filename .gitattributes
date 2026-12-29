@@ -1,0 +1,5 @@
+# Shell scripts and configs run inside Linux containers: a CRLF checkout on Windows breaks them.
+* text=auto eol=lf
+
+*.png binary
+*.ico binary
