@@ -47,16 +47,24 @@ export class RabbitMqPublisher implements EventPublisher {
       this.session = undefined;
     });
 
-    const channel = await connection.createConfirmChannel();
-    channel.on("error", (error) => this.logger.warn({ err: error }, "broker channel error"));
-    channel.on("close", () => {
-      this.session = undefined;
-    });
-    const returned = new Set<string>();
-    channel.on("return", (message) => returned.add(String(message.properties.messageId)));
+    // The broker can close a channel and leave its connection open. Every retry opens a new one, so
+    // the old one has to be closed or they would pile up until the broker rejects everybody.
+    try {
+      const channel = await connection.createConfirmChannel();
+      channel.on("error", (error) => this.logger.warn({ err: error }, "broker channel error"));
+      channel.on("close", () => {
+        this.session = undefined;
+        void closeQuietly(connection);
+      });
+      const returned = new Set<string>();
+      channel.on("return", (message) => returned.add(String(message.properties.messageId)));
 
-    await channel.assertExchange(EVENTS_EXCHANGE, "topic", { durable: true });
-    this.session = { connection, channel, returned };
+      await channel.assertExchange(EVENTS_EXCHANGE, "topic", { durable: true });
+      this.session = { connection, channel, returned };
+    } catch (error) {
+      await closeQuietly(connection);
+      throw error;
+    }
     this.logger.info("connected to the message broker");
   }
 
@@ -87,7 +95,15 @@ export class RabbitMqPublisher implements EventPublisher {
   async close(): Promise<void> {
     const session = this.session;
     this.session = undefined;
-    await session?.connection.close().catch(() => undefined);
+    if (session) await closeQuietly(session.connection);
+  }
+}
+
+async function closeQuietly(connection: ChannelModel): Promise<void> {
+  try {
+    await connection.close();
+  } catch {
+    // It was already closed.
   }
 }
 
