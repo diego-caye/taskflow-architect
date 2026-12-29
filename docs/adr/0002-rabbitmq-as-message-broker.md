@@ -30,9 +30,10 @@ Usar RabbitMQ con un exchange topic y una cola quorum propiedad del worker.
 ## Consecuencias
 
 - El mismo adaptador AMQP sirve en local y en Amazon MQ. Solo cambian la URL y el uso de TLS.
-- Es un componente más que operar y vigilar. La alarma principal es que haya mensajes en la DLQ.
+- Es un componente más que operar y vigilar. Hay dos alarmas principales: mensajes en la DLQ y eventos que llevan demasiado tiempo sin salir de la API.
 - La entrega es at-least-once, así que el consumidor debe ser idempotente ([ADR 0003](0003-transactional-outbox.md)).
 - Lo que llega a la DLQ exige corregir la causa y reprocesar con `python -m app.redrive`.
-- El reintento diferido existe desde RabbitMQ 4.3. Amazon MQ ofrece esa versión, pero su documentación no menciona esta función, así que hay que comprobarla antes de producción. La alternativa es esperar dentro del worker.
+- El reintento diferido existe desde RabbitMQ 4.3 y [Amazon MQ lo documenta](https://docs.aws.amazon.com/amazon-mq/latest/developer-guide/rabbitmq-43.html), pero aquí solo se ha probado en local.
+- El paso a la DLQ lo hace el broker sin confirmación (`at-most-once`): si un nodo cae en ese instante, el mensaje se puede perder. Se acepta porque los datos del worker se pueden reconstruir ([ADR 0004](0004-worker-owned-projection.md)).
 - En local hay un solo nodo, así que la cola quorum aporta sus reintentos pero no alta disponibilidad.
 - El soporte comunitario de la serie 4.3 termina el 31 de enero de 2027. Hay que subir de versión cuando Amazon MQ lo permita.

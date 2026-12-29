@@ -47,11 +47,11 @@ Solo Nginx publica un puerto. Las bases, el broker y el worker están en una red
 | Transactional Outbox | No perder eventos si RabbitMQ o el proceso caen | [`outbox-relay.ts`](services/api/src/infrastructure/messaging/outbox-relay.ts) |
 | Bloqueo optimista | Que dos cambios simultáneos no se pisen | Columna `version`, en el mismo repositorio |
 | Consumidor idempotente | Eventos repetidos o fuera de orden | [`projection.py`](services/worker/app/persistence/projection.py) |
-| Dead-letter queue | Que un mensaje defectuoso no bloquee ni se pierda | [`rabbitmq.py`](services/worker/app/consumer/rabbitmq.py), y [`redrive.py`](services/worker/app/redrive.py) para reprocesar |
+| Dead-letter queue | Que un mensaje defectuoso no bloquee a los demás y se pueda reprocesar | [`rabbitmq.py`](services/worker/app/consumer/rabbitmq.py), y [`redrive.py`](services/worker/app/redrive.py) para reprocesar |
 | Strategy | Añadir formatos de reporte sin tocar los que hay | [`formats.py`](services/worker/app/reports/formats.py) |
 | Máquina de estados | Impedir transiciones inválidas | [`task.ts`](services/api/src/domain/task.ts) |
 
-**Añadir un formato de reporte** son tres pasos: una clase en `formats.py`, su registro en [`main.py`](services/worker/app/main.py) y su nombre en la lista que acepta la API ([`schemas.ts`](services/api/src/http/schemas.ts) y `ports.ts`).
+**Añadir un formato de reporte** son tres pasos: una clase en `formats.py`, su registro en [`main.py`](services/worker/app/main.py) y su nombre en `REPORT_FORMATS` de `ports.ts`. Puede ser binario, como Excel o PDF.
 
 ## Decisiones principales
 
@@ -129,9 +129,25 @@ Dos advertencias:
 
 **En AWS.** Terraform está en [`infra/terraform`](infra/terraform) y la explicación en [`docs/aws.md`](docs/aws.md). Está validado, pero no se ha desplegado.
 
+## Operación
+
+| Situación | Qué hacer |
+|---|---|
+| Hay mensajes en la DLQ | Corregir la causa y devolverlos a la cola: `docker compose exec worker python -m app.redrive` |
+| Los datos del worker se perdieron o no cuadran | Reconstruirlos (ver abajo) |
+| Restaurar una copia de seguridad | Seguir la cabecera de [`backup.sh`](scripts/backup.sh) y después reconstruir los datos del worker |
+
+Los datos del worker se derivan de los de la API, así que siempre se pueden rehacer:
+
+```bash
+docker compose exec postgres psql -U postgres -d taskflow_worker -c 'TRUNCATE task_projection'
+docker compose exec api node dist/republish.js   # vuelve a emitir el último evento de cada tarea
+```
+
 ## Limitaciones conocidas
 
-- **Sin HTTPS en local ni en el servidor.** `deploy.sh` publica HTTP y necesita delante algo que termine TLS. En AWS lo hacen CloudFront y el ALB.
+- **Sin HTTPS en local ni en el servidor.** `deploy.sh` publica HTTP y necesita delante un proxy que termine TLS. En ese caso hay que poner `TRUSTED_PROXY_HOPS=2` en `.env`, para que el límite de intentos siga contando por cliente. En AWS lo hacen CloudFront y el ALB.
+- **Las copias de seguridad se quedan en el mismo servidor.** Protegen de un error, no de perder la máquina. Falta enviarlas fuera.
 - **Una sesión no se puede revocar.** El token vale hasta que caduca, a los 30 minutos.
 - **El límite de intentos de login se cuenta por réplica.** Con varias réplicas de la API, el límite real se multiplica.
 - **El registro revela si un email ya existe.** Evitarlo exige verificar el email por correo.
@@ -145,7 +161,7 @@ Por orden de prioridad:
 
 1. **Refresh tokens con rotación, en cookie `HttpOnly`.** Permite cerrar sesiones y acortar la vida del token de acceso. Es la mayor carencia de seguridad.
 2. **OpenTelemetry.** Hoy un `correlationId` une los logs de los dos servicios. Con trazas se vería además cuánto tarda cada paso, incluido el tiempo en la cola.
-3. **Desplegar en un entorno real de AWS,** para comprobar lo que la validación de Terraform no puede: permisos, tiempos de arranque y los reintentos de RabbitMQ en Amazon MQ.
+3. **Desplegar en un entorno real de AWS,** para comprobar lo que la validación de Terraform no puede: permisos, tiempos de arranque y que los reintentos en Amazon MQ se comporten igual que en local.
 4. **Tests de contrato con Pact.** Los ejemplos compartidos cubren los eventos. En el endpoint interno del reporte, cada lado se prueba por separado y solo el smoke test los prueba juntos.
 5. **Usuarios de RabbitMQ separados** y límite de intentos compartido entre réplicas.
 6. **Pruebas de carga,** para fijar con datos el tamaño de los pools, el lote del relay y el número de réplicas.
