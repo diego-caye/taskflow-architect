@@ -49,7 +49,10 @@ export function useTasks(api: ApiClient) {
     filterBy: (filter: TaskStatus | undefined) => show({ filter, offset: 0 }),
     goTo: (offset: number) => show({ ...view, offset }),
     retry: () => show({ ...view }),
-    /** Reloads in place, without going back to the loading state. */
-    refresh: () => setView({ ...view }),
+    /**
+     * Reloads in place, without going back to the loading state. It starts from the current view:
+     * the user may have changed the filter while the action that calls this was in progress.
+     */
+    refresh: () => setView((current) => ({ ...current })),
   };
 }

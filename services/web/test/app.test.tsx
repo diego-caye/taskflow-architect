@@ -22,11 +22,13 @@ const problem = (status: number, code: string) =>
 class FakeApi {
   tasks: Task[] = [];
   failNext: (() => Response) | undefined;
+  beforePost: Promise<void> | undefined;
   readonly requests: string[] = [];
 
   handle = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = new URL(input as string, "http://localhost");
     const method = init?.method ?? "GET";
+    if (method === "POST") await this.beforePost;
     this.requests.push(`${method} ${url.pathname}${url.search}`);
     await Promise.resolve();
 
@@ -113,6 +115,25 @@ describe("task list", () => {
     expect(await screen.findByText("Done")).toBeTruthy();
     expect(screen.queryByText("Open")).toBeNull();
     expect(api.requests.at(-1)).toContain("status=completed");
+  });
+});
+
+describe("actions in progress", () => {
+  it("does not undo a filter that the user changed while a task was being created", async () => {
+    api.tasks = [task("Done", "completed")];
+    render(<App />);
+    await screen.findByText("Done");
+    const { promise, resolve } = Promise.withResolvers<void>();
+    api.beforePost = promise;
+
+    await user.type(screen.getByLabelText("Título"), "Slow");
+    await user.click(screen.getByRole("button", { name: "Agregar tarea" }));
+    await user.selectOptions(screen.getByLabelText("Estado"), "completed");
+    resolve();
+
+    await vi.waitFor(() => expect(api.requests.at(-2)).toContain("POST"));
+    expect(api.requests.at(-1)).toContain("status=completed");
+    expect(screen.getByLabelText<HTMLSelectElement>("Estado").value).toBe("completed");
   });
 });
 
