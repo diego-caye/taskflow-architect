@@ -19,9 +19,9 @@ Todo lo que cruza la frontera de un servicio se define aquí. Los tests de la AP
 
 - **Un cambio, un evento.** Completar una tarea emite solo `task.completed`.
 - **Entrega at-least-once, sin orden garantizado.** El consumidor aplica un evento solo si su `version` es mayor que la guardada. Así descarta duplicados y eventos atrasados.
-- **Cada evento trae el estado completo.** Si se pierde uno intermedio, el siguiente corrige la proyección.
-- **La descripción de la tarea no se publica.** Es texto libre que puede ser sensible y ningún consumidor la necesita.
-- **Evolución.** Agregar campos opcionales es compatible y el consumidor ignora los que no conoce. Quitar o reinterpretar un campo exige un nuevo `schemaVersion`.
+- **Cada evento trae el estado completo.** Si uno intermedio falla, el siguiente corrige la proyección. El último de una tarea no tiene siguiente, así que un evento en la DLQ hay que reprocesarlo (`python -m app.redrive` en el worker).
+- **El título y la descripción no se publican.** Son texto libre del usuario y ningún consumidor los necesita.
+- **Evolución.** Agregar campos opcionales es compatible y el consumidor ignora los que no conoce. Quitar o reinterpretar un campo exige un nuevo `schemaVersion`, y el consumidor se despliega antes que el productor.
 
 ### Topología en RabbitMQ
 
@@ -35,7 +35,14 @@ Todo lo que cruza la frontera de un servicio se define aquí. Los tests de la AP
 - La routing key es el `type` del evento.
 - Propiedades AMQP: `message_id` = `eventId`, `correlation_id` = `correlationId`, `content_type` = `application/json`, mensaje persistente.
 - La API publica con `mandatory`. Si todavía no existe una cola enlazada, RabbitMQ devuelve el mensaje y el evento sigue pendiente en el outbox.
-- Un mensaje que no cumple el esquema va directo a la DLQ, porque reintentarlo no lo arregla.
+
+| Qué falla en el worker | Respuesta | Efecto |
+|---|---|---|
+| El mensaje no cumple el esquema | `reject` sin reencolar | Va directo a la DLQ: reintentarlo no lo arregla |
+| Su base de datos no responde | `nack` y reencolar | Espera y se reintenta sin límite: el mensaje está bien |
+| Error inesperado | `reject` y reencolar | Reintentos acotados con espera creciente y después DLQ |
+
+La espera y el límite son argumentos de la cola quorum (`x-delayed-retry-*` y `x-delivery-limit`), disponibles desde RabbitMQ 4.3.
 
 ## 2. Reporte de tareas (API → Worker, HTTP interno)
 
@@ -61,8 +68,8 @@ El `userId` sale del JWT que la API ya validó. El cliente no puede enviarlo.
 |---|---|
 | `generatedAt` | Momento del cálculo. El reporte es eventualmente consistente. |
 | `total`, `byStatus` | Tareas del usuario, sin contar las eliminadas |
-| `completionRate` | `completed / total`, entre 0 y 1. `null` si no hay tareas. |
-| `averageResolutionSeconds` | Promedio de `completedAt - createdAt`. `null` si no hay completadas. |
+| `completionRate` | `completed / total`, entre 0 y 1, con 4 decimales. `null` si no hay tareas. |
+| `averageResolutionSeconds` | Promedio de `completedAt - createdAt`, con 3 decimales. `null` si no hay completadas. |
 
 En CSV es una fila de encabezados y una de datos. Un `null` se escribe como celda vacía.
 
@@ -78,6 +85,8 @@ generatedAt,total,pending,inProgress,completed,completionRate,averageResolutionS
 | 401 | Token de servicio ausente o incorrecto |
 
 Si el worker falla o no responde a tiempo, la API contesta 503 `report-unavailable`.
+
+El worker expone `GET /health/live` y `GET /health/ready`. En ambos servicios, `ready` depende solo de su base de datos e informa del estado de RabbitMQ sin fallar por él.
 
 ## 3. Errores de la API pública
 
@@ -104,6 +113,8 @@ Formato [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) con `Content-Type: ap
 | `invalid-status-transition` | 409 | Transición no permitida |
 | `version-conflict` | 409 | Otra petición modificó la tarea al mismo tiempo |
 | `email-already-registered` | 409 | Registro con un email existente |
+| `payload-too-large` | 413 | El cuerpo supera el tamaño permitido |
+| `unsupported-media-type` | 415 | El cuerpo no es JSON |
 | `rate-limit-exceeded` | 429 | Demasiados intentos en `/auth` |
 | `internal-error` | 500 | Error no previsto. El detalle solo queda en los logs. |
 | `report-unavailable` | 503 | El worker no pudo generar el reporte |

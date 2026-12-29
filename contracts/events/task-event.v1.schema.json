@@ -66,20 +66,10 @@
     "taskSnapshot": {
       "description": "Task state right after the change. For task.deleted, the last known state with its version incremented.",
       "type": "object",
-      "required": [
-        "id",
-        "userId",
-        "title",
-        "status",
-        "version",
-        "createdAt",
-        "updatedAt",
-        "completedAt"
-      ],
+      "required": ["id", "userId", "status", "version", "createdAt", "updatedAt", "completedAt"],
       "properties": {
         "id": { "type": "string", "format": "uuid" },
         "userId": { "type": "string", "format": "uuid" },
-        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
         "status": { "type": "string", "enum": ["pending", "in_progress", "completed"] },
         "version": {
           "description": "Starts at 1 and grows by 1 with every change. Consumers discard any version they have already seen.",
