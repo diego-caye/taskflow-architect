@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:taskflow:contracts:task-event:v1",
+  "title": "TaskEvent v1",
+  "description": "Integration event published by the API whenever a task changes. One change produces exactly one event.",
+  "type": "object",
+  "required": ["eventId", "type", "schemaVersion", "occurredAt", "correlationId", "task"],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "type": {
+      "type": "string",
+      "enum": ["task.created", "task.status_changed", "task.completed", "task.deleted"]
+    },
+    "schemaVersion": { "type": "integer", "const": 1 },
+    "occurredAt": { "$ref": "#/$defs/utcTimestamp" },
+    "correlationId": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "task": { "$ref": "#/$defs/taskSnapshot" }
+  },
+  "allOf": [
+    {
+      "if": { "type": "object", "properties": { "type": { "const": "task.created" } } },
+      "then": {
+        "type": "object",
+        "properties": {
+          "task": {
+            "type": "object",
+            "properties": { "status": { "const": "pending" }, "version": { "const": 1 } }
+          }
+        }
+      },
+      "else": {
+        "type": "object",
+        "properties": {
+          "task": {
+            "type": "object",
+            "properties": { "version": { "type": "integer", "minimum": 2 } }
+          }
+        }
+      }
+    },
+    {
+      "if": { "type": "object", "properties": { "type": { "const": "task.status_changed" } } },
+      "then": {
+        "type": "object",
+        "properties": {
+          "task": { "type": "object", "properties": { "status": { "const": "in_progress" } } }
+        }
+      }
+    },
+    {
+      "if": { "type": "object", "properties": { "type": { "const": "task.completed" } } },
+      "then": {
+        "type": "object",
+        "properties": {
+          "task": { "type": "object", "properties": { "status": { "const": "completed" } } }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "utcTimestamp": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "taskSnapshot": {
+      "description": "Task state right after the change. For task.deleted, the last known state with its version incremented.",
+      "type": "object",
+      "required": [
+        "id",
+        "userId",
+        "title",
+        "status",
+        "version",
+        "createdAt",
+        "updatedAt",
+        "completedAt"
+      ],
+      "properties": {
+        "id": { "type": "string", "format": "uuid" },
+        "userId": { "type": "string", "format": "uuid" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "status": { "type": "string", "enum": ["pending", "in_progress", "completed"] },
+        "version": {
+          "description": "Starts at 1 and grows by 1 with every change. Consumers discard any version they have already seen.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "createdAt": { "$ref": "#/$defs/utcTimestamp" },
+        "updatedAt": { "$ref": "#/$defs/utcTimestamp" },
+        "completedAt": {
+          "anyOf": [{ "$ref": "#/$defs/utcTimestamp" }, { "type": "null" }]
+        }
+      },
+      "if": { "type": "object", "properties": { "status": { "const": "completed" } } },
+      "then": { "type": "object", "properties": { "completedAt": { "type": "string" } } },
+      "else": { "type": "object", "properties": { "completedAt": { "type": "null" } } }
+    }
+  }
+}
