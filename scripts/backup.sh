@@ -4,6 +4,9 @@
 # Restore one with:
 #   docker compose exec -T postgres pg_restore --username=postgres --clean --if-exists \
 #     --dbname=taskflow_api < taskflow_api-<timestamp>.dump
+#
+# After restoring taskflow_api, rebuild the data of the worker (see "Operación" in the README): it is
+# ahead of the restored tasks and would ignore their next events.
 set -Eeuo pipefail
 
 APP_DIR="${APP_DIR:-/opt/taskflow/app}"

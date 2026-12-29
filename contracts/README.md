@@ -18,6 +18,7 @@ Todo lo que cruza la frontera de un servicio se define aquí. Los tests de la AP
 ### Reglas
 
 - **Un cambio, un evento.** Completar una tarea emite solo `task.completed`.
+- **Los eventos se pueden volver a emitir.** `node dist/republish.js` en la API envía de nuevo el último de cada tarea, con otro `eventId` y la misma `version`. Sirve para reconstruir un consumidor o alimentar uno nuevo.
 - **Entrega at-least-once, sin orden garantizado.** El consumidor aplica un evento solo si su `version` es mayor que la guardada. Así descarta duplicados y eventos atrasados.
 - **Cada evento trae el estado completo.** Si uno intermedio falla, el siguiente corrige la proyección. El último de una tarea no tiene siguiente, así que un evento en la DLQ hay que reprocesarlo (`python -m app.redrive` en el worker).
 - **El título y la descripción no se publican.** Son texto libre del usuario y ningún consumidor los necesita.

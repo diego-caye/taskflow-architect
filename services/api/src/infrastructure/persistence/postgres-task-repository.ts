@@ -1,7 +1,11 @@
 import type pg from "pg";
 import { VersionConflictError } from "../../application/errors.js";
 import type { TaskListQuery, TaskPage, TaskRepository } from "../../application/ports.js";
-import type { TaskEvent } from "../../application/task-event.js";
+import {
+  createTaskEvent,
+  type TaskEvent,
+  type TaskEventType,
+} from "../../application/task-event.js";
 import { Task, type TaskStatus } from "../../domain/task.js";
 import { inTransaction } from "./database.js";
 
@@ -19,6 +23,15 @@ interface TaskRow {
 
 const COLUMNS =
   "id, user_id, title, description, status, version, created_at, updated_at, completed_at";
+
+/** The event that leaves a task in each status. */
+const EVENT_TYPES: Record<TaskStatus, TaskEventType> = {
+  pending: "task.created",
+  in_progress: "task.status_changed",
+  completed: "task.completed",
+};
+
+const REPUBLISH_BATCH_SIZE = 500;
 
 function toTask(row: TaskRow): Task {
   return Task.restore({
@@ -77,6 +90,32 @@ export class PostgresTaskRepository implements TaskRepository {
       if (rowCount === 0) throw new VersionConflictError();
       await appendToOutbox(client, event);
     });
+  }
+
+  /**
+   * Queues again the last event of every task, for a consumer that lost its data or is new. It is
+   * safe while the API is running: a consumer ignores the versions that it already has.
+   */
+  async republishAll(correlationId: string): Promise<number> {
+    let total = 0;
+    let lastId = "00000000-0000-0000-0000-000000000000";
+    for (;;) {
+      const { rows } = await this.pool.query<TaskRow>(
+        `SELECT ${COLUMNS} FROM tasks WHERE id > $1 ORDER BY id LIMIT $2`,
+        [lastId, REPUBLISH_BATCH_SIZE],
+      );
+      const last = rows.at(-1);
+      if (!last) return total;
+
+      const events = rows
+        .map(toTask)
+        .map((task) =>
+          createTaskEvent(EVENT_TYPES[task.status], task, { userId: task.userId, correlationId }),
+        );
+      await this.pool.query("INSERT INTO outbox (payload) SELECT unnest($1::jsonb[])", [events]);
+      total += events.length;
+      lastId = last.id;
+    }
   }
 }
 

@@ -27,6 +27,7 @@ El worker necesita datos de las tareas para calcular métricas, y el usuario esp
 
 - Los servicios se despliegan y migran por separado.
 - Los datos están duplicados y son eventualmente consistentes.
+- La proyección es desechable: se vacía y se reconstruye con `node dist/republish.js`, que vuelve a emitir el último evento de cada tarea. Hace falta tras restaurar una copia de la API, porque las versiones retroceden y el worker ignoraría los eventos nuevos.
 - Pedir un reporte sí requiere que el worker esté disponible. La llamada tiene timeout y, si falla, la API responde 503 sin afectar al resto de las operaciones.
 - El consumidor y el endpoint comparten proceso y escalan juntos. Si la carga de uno creciera mucho más, habría que separarlos.
 - El servidor PostgreSQL es un punto único de fallo para ambos servicios. En AWS se mitiga con Multi-AZ.

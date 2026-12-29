@@ -14,7 +14,8 @@
     "test": "vitest run test/unit test/http",
     "test:integration": "vitest run test/integration --no-file-parallelism",
     "start": "node dist/main.js",
-    "migrate": "node dist/migrate.js"
+    "migrate": "node dist/migrate.js",
+    "republish": "node dist/republish.js"
   },
   "dependencies": {
     "@fastify/rate-limit": "11.3.1",
