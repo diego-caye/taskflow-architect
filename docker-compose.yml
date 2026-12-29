@@ -8,6 +8,19 @@ x-service: &service
     driver: json-file
     options: { max-size: "10m", max-file: "3" }
 
+x-api: &api
+  <<: *service
+  build: services/api
+  image: taskflow-api
+  read_only: true
+  environment: &api-database
+    DB_HOST: postgres
+    DB_NAME: taskflow_api
+    DB_USER: taskflow_api
+    DB_PASSWORD_FILE: /run/secrets/api/api_db_password
+  volumes:
+    - secrets:/run/secrets:ro
+
 services:
   secrets-init:
     image: alpine:3.25.1
@@ -62,7 +75,42 @@ services:
       retries: 10
       start_period: 30s
 
+  api-migrate:
+    <<: *api
+    command: ["node", "dist/migrate.js"]
+    restart: "no"
+    depends_on:
+      postgres: { condition: service_healthy }
+    networks: [backend]
+
+  api:
+    <<: *api
+    depends_on:
+      api-migrate: { condition: service_completed_successfully }
+      rabbitmq: { condition: service_healthy }
+    environment:
+      <<: *api-database
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      API_DOCS_ENABLED: ${API_DOCS_ENABLED:-true}
+      AUTH_RATE_LIMIT_PER_MINUTE: ${AUTH_RATE_LIMIT_PER_MINUTE:-10}
+      JWT_TTL_SECONDS: ${JWT_TTL_SECONDS:-1800}
+      JWT_SECRET_FILE: /run/secrets/api/jwt_secret
+      TRUSTED_PROXY_HOPS: 1
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: taskflow
+      RABBITMQ_PASSWORD_FILE: /run/secrets/api/rabbitmq_password
+      WORKER_URL: http://worker:8000
+      WORKER_TOKEN_FILE: /run/secrets/api/worker_token
+    networks: [edge, backend]
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--output-document=/dev/null", "http://127.0.0.1:3000/health/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+
 networks:
+  edge:
   backend:
     internal: true
 
