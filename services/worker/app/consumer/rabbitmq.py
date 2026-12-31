@@ -109,6 +109,9 @@ class TaskEventConsumer:
                     "message broker unavailable",
                     extra={"error": repr(error), "retryInSeconds": delay},
                 )
+            except Exception:
+                # Nobody awaits this task until shutdown, so letting it end would go unnoticed.
+                logger.exception("consumer failed", extra={"retryInSeconds": delay})
             await asyncio.sleep(delay)
             delay = min(delay * 2, _MAX_RECONNECT_DELAY_SECONDS)
 
