@@ -53,6 +53,16 @@ Solo Nginx publica un puerto. Las bases, el broker y el worker están en una red
 
 **Añadir un formato de reporte** son tres pasos: una clase en `formats.py`, su registro en [`main.py`](services/worker/app/main.py) y su nombre en `REPORT_FORMATS` de `ports.ts`. Puede ser binario, como Excel o PDF.
 
+### SOLID en la API
+
+| Principio | Cómo se aplica |
+|---|---|
+| Responsabilidad única | Un caso de uso por clase, en [`application`](services/api/src/application). Las reglas de estado están solo en [`task.ts`](services/api/src/domain/task.ts). |
+| Abierto/cerrado | Cambiar de base de datos o de broker es escribir otro adaptador en [`infrastructure`](services/api/src/infrastructure). Los casos de uso no se tocan. |
+| Sustitución de Liskov | [La misma suite](services/api/test/support/task-repository-contract.ts) corre contra el repositorio [en memoria](services/api/test/support/fakes.ts) y el de [PostgreSQL](services/api/src/infrastructure/persistence/postgres-task-repository.ts). |
+| Segregación de interfaces | Puertos pequeños en [`ports.ts`](services/api/src/application/ports.ts). Cada grupo de [rutas](services/api/src/http/routes) recibe solo los casos de uso que necesita. |
+| Inversión de dependencias | Los casos de uso dependen de puertos. Las implementaciones se eligen en [`main.ts`](services/api/src/main.ts). |
+
 ## Decisiones principales
 
 | Decisión | Qué se gana | Qué cuesta | Detalle |
