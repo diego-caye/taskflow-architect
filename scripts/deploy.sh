@@ -180,10 +180,14 @@ set_up_firewall() {
     return
   fi
   log "Configuring the firewall"
-  # The SSH rule goes first: enabling ufw without it would lock the administrator out.
-  local ssh_port
-  ssh_port="$({ sshd -T 2>/dev/null || true; } | awk '$1 == "port" { print $2; exit }')"
-  run ufw allow "${ssh_port:-22}/tcp" comment SSH
+  # The SSH rules go first: enabling ufw without them would lock the administrator out.
+  # A ListenAddress can have its own port, which sshd does not report as "port".
+  local ssh_ports port
+  ssh_ports="$({ sshd -T 2>/dev/null || true; } |
+    awk '$1 == "port" || $1 == "listenaddress" { sub(/.*:/, "", $2); print $2 }' | sort --unique)"
+  for port in ${ssh_ports:-22}; do
+    run ufw allow "$port/tcp" comment SSH
+  done
   run ufw allow "$http_port/tcp" comment TaskFlow
   run ufw default deny incoming
   run ufw default allow outgoing
