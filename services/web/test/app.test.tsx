@@ -162,4 +162,30 @@ describe("session", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("no son correctos");
     expect(screen.queryByText(/Tu sesión expiró/)).toBeNull();
   });
+
+  it("only logs in again when the account was created but the login failed", async () => {
+    session.end();
+    render(<App />);
+    api.failNext = () => {
+      api.failNext = () => problem(429, "rate-limit-exceeded");
+      return new Response(null, { status: 201 });
+    };
+    await user.click(screen.getByRole("button", { name: "Crear una cuenta nueva" }));
+    await user.type(screen.getByLabelText("Email"), "ana@example.com");
+    await user.type(screen.getByLabelText("Contraseña"), "correct horse");
+    await user.click(screen.getByRole("button", { name: "Crear cuenta" }));
+
+    expect((await screen.findByRole("alert")).textContent).toContain("Demasiados intentos");
+    expect(screen.getByRole("status").textContent).toContain("Tu cuenta ya está creada");
+    expect(screen.getByLabelText<HTMLInputElement>("Email").value).toBe("ana@example.com");
+    expect(screen.getByLabelText<HTMLInputElement>("Contraseña").value).toBe("correct horse");
+
+    await user.click(screen.getByRole("button", { name: "Entrar" }));
+    expect(await screen.findByText(/Todavía no tienes tareas/)).toBeTruthy();
+    expect(api.requests.filter((request) => request.includes("/auth/"))).toEqual([
+      "POST /api/v1/auth/register",
+      "POST /api/v1/auth/login",
+      "POST /api/v1/auth/login",
+    ]);
+  });
 });

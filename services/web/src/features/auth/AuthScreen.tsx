@@ -12,6 +12,7 @@ interface Props {
 
 export function AuthScreen({ api, sessionExpired, onSignedIn }: Props) {
   const [registering, setRegistering] = useState(false);
+  const [accountCreated, setAccountCreated] = useState(false);
   const { pending, error, run } = useAction();
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
@@ -23,8 +24,22 @@ export function AuthScreen({ api, sessionExpired, onSignedIn }: Props) {
     };
     void run(async () => {
       if (registering) await api.register(credentials);
-      onSignedIn(await api.login(credentials));
+      try {
+        onSignedIn(await api.login(credentials));
+      } catch (failure) {
+        if (registering) {
+          // The account already exists, so the next attempt must only log in.
+          setRegistering(false);
+          setAccountCreated(true);
+        }
+        throw failure;
+      }
     });
+  };
+
+  const switchMode = () => {
+    setRegistering(!registering);
+    setAccountCreated(false);
   };
 
   return (
@@ -33,6 +48,11 @@ export function AuthScreen({ api, sessionExpired, onSignedIn }: Props) {
       {sessionExpired && (
         <p role="status" className="notice">
           Tu sesión expiró. Vuelve a entrar para continuar.
+        </p>
+      )}
+      {accountCreated && (
+        <p role="status" className="notice">
+          Tu cuenta ya está creada. Solo falta entrar.
         </p>
       )}
       <form onSubmit={submit} className="card stack">
@@ -63,7 +83,7 @@ export function AuthScreen({ api, sessionExpired, onSignedIn }: Props) {
           {registering ? "Crear cuenta" : "Entrar"}
         </button>
       </form>
-      <button type="button" className="link" onClick={() => setRegistering(!registering)}>
+      <button type="button" className="link" onClick={switchMode}>
         {registering ? "Ya tengo cuenta" : "Crear una cuenta nueva"}
       </button>
     </main>
